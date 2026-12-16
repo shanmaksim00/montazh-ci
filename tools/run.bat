@@ -1,6 +1,7 @@
 @echo off
-rem Обёртка для Windows: перетащи видео на этот файл или запусти: run.bat ролик.mp4
 chcp 65001 >nul
+set PYTHONIOENCODING=utf-8
+rem Обёртка для Windows: перетащи видео на этот файл или запусти: run.bat ролик.mp4
 if not exist "%~dp0.venv\Scripts\activate.bat" (
   echo Не нашёл окружение .venv — монтажёр ещё не установлен.
   echo Что делать: открой PowerShell в этой папке и выполни:  Set-ExecutionPolicy -Scope Process Bypass

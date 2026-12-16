@@ -18,6 +18,15 @@ import sys
 import traceback
 from pathlib import Path
 
+# Консоль Windows по умолчанию не в UTF-8 (cp866/cp1252) — эмодзи и «❌» роняли скрипт с UnicodeEncodeError.
+import sys
+if sys.platform == "win32":
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 DEBUG = "--debug" in sys.argv[1:]
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".mts", ".m2ts", ".mpg", ".mpeg", ".wmv", ".flv", ".3gp"}
@@ -172,6 +181,23 @@ def ffmpeg_failed(stderr: str, out_path: Path | None = None, title: str = "ffmpe
         "Скопируй последние строки и пришли в поддержку (или запусти ещё раз с --debug):\n   " + tail.replace("\n", "\n   "), 5)
 
 
+
+
+def apple_silicon_slow_hint(model_name: str = "small") -> str:
+    """Подсказка для Apple Silicon, если расшифровка идёт медленно. Пустая строка на других компьютерах.
+
+    Почему не «--device mps»: монтажёр расшифровывает через faster-whisper (CTranslate2), а он на Mac считает
+    только на процессоре — устройства mps у него нет (device=mps падает: «This CTranslate2 package was not
+    compiled with MPS support»). Параметра --device у montage.py и transcribe.py тоже нет.
+    Ускорить можно моделью поменьше (--model base / tiny) — compute_type и так int8.
+    """
+    import platform
+    if not (sys.platform == "darwin" and platform.machine() == "arm64"):
+        return ""
+    if model_name in ("tiny", "tiny.en", "base", "base.en"):
+        return ""
+    return ("   если расшифровка на Apple Silicon идёт медленно: она считается на процессоре "
+            "(видеочип Mac тут не используется) — возьми модель поменьше: --model base")
 
 
 def explain_whisper(e: BaseException, model_name: str = "small", lang: str = "ru"):

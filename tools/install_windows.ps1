@@ -3,9 +3,10 @@
 #   Set-ExecutionPolicy -Scope Process Bypass
 #   .\install_windows.ps1
 $ErrorActionPreference = "Stop"
-try { chcp 65001 | Out-Null } catch {}
+try { chcp 65001 > $null } catch {}
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
+$env:PYTHONIOENCODING = "utf-8"   # чтобы Python печатал по-русски и эмодзи, даже если консоль не в UTF-8
 
 function Refresh-Path {
   # winget прописывает PATH в реестр, но текущее окно его не видит — подхватываем сами, без перезапуска окна
@@ -78,5 +79,11 @@ Write-Host "Готово. Как запускать:" -ForegroundColor Green
 Write-Host "  1. Открой папку $dir"
 Write-Host "  2. Перетащи видео на run.bat — или в PowerShell:  cd `$dir`; .\run.bat C:\путь\мой_ролик.mp4"
 Write-Host "  Готовый рилс ляжет рядом с исходником: мой_ролик_reel.mp4"
+Write-Host ""
+Write-Host "Если в окне вместо русских букв кракозябры или ошибка про charmap — в этом же окне PowerShell выполни:"
+Write-Host "  chcp 65001"
+Write-Host "  `$env:PYTHONIOENCODING = `"utf-8`""
+Write-Host "  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8"
+Write-Host "и запусти монтаж ещё раз. Через run.bat это делается само."
 Write-Host "Если что-то красное — пришли скриншот, не выдумывай."
 exit $rc

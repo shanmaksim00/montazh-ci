@@ -37,7 +37,8 @@ if [ "$ARCH" = "x86_64" ]; then
 else
   echo "Ставлю ffmpeg и Python 3.12 (готовые пакеты, обычно пара минут)."
 fi
-brew install ffmpeg python@3.12
+# не обновляем уже установленные пакеты до новых версий: brew install без этого апгрейдит ffmpeg и на Intel собирает его из исходников
+HOMEBREW_NO_INSTALL_UPGRADE=1 brew install ffmpeg python@3.12
 
 PY312="$(brew --prefix python@3.12)/bin/python3.12"
 if [ ! -x "$PY312" ]; then
@@ -55,6 +56,53 @@ fi
 cd "$DIR"
 "$PY312" -m venv .venv
 . .venv/bin/activate
+
+# --- libass: без фильтра subtitles ffmpeg не вшивает субтитры.
+# Обычный brew ffmpeg собран без libass. Если так — кладём ffmpeg с libass прямо в .venv/bin:
+# монтажёр и check_setup сначала ищут ffmpeg рядом со своим python, поэтому ручной PATH не нужен.
+has_subs() { [ -x "$1" ] && "$1" -hide_banner -filters 2>/dev/null | grep -q " subtitles "; }
+VENV_BIN="$DIR/.venv/bin"
+if has_subs "$VENV_BIN/ffmpeg"; then
+  echo "ffmpeg с libass уже лежит в окружении курса: $VENV_BIN/ffmpeg"
+elif has_subs "$(brew --prefix)/bin/ffmpeg"; then
+  echo "brew ffmpeg умеет вшивать субтитры (libass)."
+else
+  echo "brew ffmpeg собран без libass (не умеет вшивать субтитры) — ставлю ffmpeg с libass в окружение курса."
+  GOT_FULL=0
+  if [ "$ARCH" = "arm64" ]; then
+    # Apple Silicon: у ffmpeg-full есть готовый пакет (bottle), ставится быстро; он keg-only и не мешает обычному ffmpeg
+    if HOMEBREW_NO_INSTALL_UPGRADE=1 brew install ffmpeg-full; then
+      FULL="$(brew --prefix ffmpeg-full)/bin"
+      if has_subs "$FULL/ffmpeg"; then
+        ln -sf "$FULL/ffmpeg" "$VENV_BIN/ffmpeg"
+        [ -x "$FULL/ffprobe" ] && ln -sf "$FULL/ffprobe" "$VENV_BIN/ffprobe"
+        GOT_FULL=1
+      fi
+    fi
+  fi
+  if [ "$GOT_FULL" = 0 ] && [ "$ARCH" = "x86_64" ]; then
+    # Intel: ffmpeg-full собирается из исходников вместе с ~47 зависимостями (часы), поэтому берём
+    # готовую статическую сборку evermeet.cx с libass (~25 МБ на ffmpeg и ffprobe)
+    TMPD="$(mktemp -d)"
+    if curl -fsSL --retry 3 -o "$TMPD/ffmpeg.zip" "https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip" && unzip -o -q "$TMPD/ffmpeg.zip" -d "$TMPD"; then
+      curl -fsSL --retry 3 -o "$TMPD/ffprobe.zip" "https://evermeet.cx/ffmpeg/ffprobe-9.1.zip" && unzip -o -q "$TMPD/ffprobe.zip" -d "$TMPD" || true
+      xattr -d com.apple.quarantine "$TMPD/ffmpeg" "$TMPD/ffprobe" 2>/dev/null || true
+      chmod +x "$TMPD/ffmpeg"
+      if has_subs "$TMPD/ffmpeg"; then
+        cp "$TMPD/ffmpeg" "$VENV_BIN/ffmpeg"
+        [ -x "$TMPD/ffprobe" ] && cp "$TMPD/ffprobe" "$VENV_BIN/ffprobe" && chmod +x "$VENV_BIN/ffprobe"
+      fi
+    fi
+    rm -rf "$TMPD"
+  fi
+  if has_subs "$VENV_BIN/ffmpeg"; then
+    echo "Готово: ffmpeg с libass лежит в $VENV_BIN/ffmpeg ($("$VENV_BIN/ffmpeg" -version | head -1 | cut -c1-40))."
+  else
+    echo "⚠️  Не удалось поставить ffmpeg с libass. Монтаж без субтитров работает (--no-subs)."
+    echo "    Если что-то красное — пришли скриншот, не выдумывай."
+  fi
+fi
+
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 echo ""

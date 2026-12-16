@@ -24,7 +24,7 @@ for t in "$S1" "$S2" "$S2" "$S3" "$S4"; do   # S2 дважды = «повтор�
 done
 ffmpeg -y -loglevel error -f concat -safe 0 -i list.txt -c copy speech.wav
 D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 speech.wav)
-ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=30" -i speech.wav -t "$D" \
+ffmpeg -y -loglevel error -f lavfi -i "gradients=size=1920x1080:rate=30:c0=0x1b0f33:c1=0x4a1546:c2=0x7a1f4f:nb_colors=3:speed=0.02:seed=7" -i speech.wav -t "$D" \
   -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest sample_raw.mp4
 cd - >/dev/null
 mv "$TMP/sample_raw.mp4" "$OUT"

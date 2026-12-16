@@ -17,11 +17,14 @@ try:
 except ImportError:
     pass
 
+# Консоль Windows по умолчанию не в UTF-8 (cp866/cp1252) — эмодзи и «❌» роняли скрипт с UnicodeEncodeError.
+import sys
 if sys.platform == "win32":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 ok_all = True
 warned = False
@@ -76,8 +79,15 @@ check("ffmpeg: " + (version([ff, "-version"])[:40] if ff else "нет"), bool(ff
       "Mac: brew install ffmpeg | Windows: winget install Gyan.FFmpeg (и перезапусти терминал)")
 if ff:
     out = subprocess.run([ff, "-hide_banner", "-filters"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
-    check("ffmpeg умеет вшивать субтитры (libass)", " subtitles " in out,
-          "Mac: brew reinstall ffmpeg | Windows: возьми сборку «full» (gyan.dev)")
+    if IS_WIN:
+        libass_hint = ("Windows: winget ставит Gyan.FFmpeg (сборка full, в ней есть libass). Выполни: winget install -e --id Gyan.FFmpeg --force, "
+                       "потом закрой и открой терминал. Если ffmpeg взят из другого места — замени его сборкой с gyan.dev")
+    elif sys.platform == "darwin":
+        libass_hint = ("Mac: обычный brew ffmpeg собран без libass. Запусти установщик ещё раз: bash install_mac.sh — он сам положит ffmpeg с libass "
+                       "в окружение курса (~/montazhnik/.venv/bin). И запускай проверку из окружения: python check_setup.py после source .venv/bin/activate")
+    else:
+        libass_hint = "Поставь ffmpeg с libass (Linux: sudo apt install ffmpeg)"
+    check("ffmpeg умеет вшивать субтитры (libass): " + ff, " subtitles " in out, libass_hint)
 
 check("ffprobe", bool(tool("ffprobe")), "ставится вместе с ffmpeg")
 

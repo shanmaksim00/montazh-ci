@@ -35,6 +35,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Консоль Windows по умолчанию не в UTF-8 (cp866/cp1252) — эмодзи и «❌» роняли скрипт с UnicodeEncodeError.
+import sys
+if sys.platform == "win32":
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 import friendly
 
 # ------------------------------------------------------------------ правила (из спеки)
@@ -320,10 +329,15 @@ def match_memes(t, memes, used):
 
 
 # ------------------------------------------------------------------ стоп-кадр
+FRAME = (1080, 1920)   # размер ролика из --video; выставляется в main()
+
+
 def make_still(video: Path, t: float, out: Path):
     """Кадр в момент t, правый нижний угол прозрачный (там остаётся живое видео — кнопки площадок не закрываем)."""
-    vf = ("scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,format=rgba,"
-          f"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(gte(X,{CORNER_X})*gte(Y,{CORNER_Y}),0,255)'")
+    fw, fh = FRAME
+    cx, cy = round(CORNER_X * fw / 1080), round(CORNER_Y * fh / 1920)
+    vf = (f"scale={fw}:{fh}:force_original_aspect_ratio=increase,crop={fw}:{fh},format=rgba,"
+          f"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(gte(X,{cx})*gte(Y,{cy}),0,255)'")
     p = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(video),
                         "-frames:v", "1", "-vf", vf, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode != 0 or not out.exists():
@@ -334,7 +348,7 @@ def make_still(video: Path, t: float, out: Path):
 def main():
     ap = friendly.RuParser(prog="make_inserts.py", description="Автоподбор вставок для inserts.py (стоп-кадры + мемы из своей папки).")
     ap.add_argument("words", nargs="?", help="words.json или папка <ролик>_work (там лежит words.json)")
-    ap.add_argument("--video", help="готовый вертикальный рилс 1080x1920 (по нему берутся длительность и стоп-кадры)")
+    ap.add_argument("--video", help="готовый ролик из montage.py, вертикальный или горизонтальный (по нему берутся размер кадра, длительность и стоп-кадры)")
     ap.add_argument("--memes", help="папка с мемами и memes.json (по умолчанию ./memes или memes рядом со скриптом)")
     ap.add_argument("-o", "--output", default="inserts.json", help="куда сохранить план (отчёт inserts_report.txt — рядом)")
     ap.add_argument("--seed", type=int, default=0, help="вариация выбора: тот же seed — тот же результат")
@@ -361,12 +375,17 @@ def main():
     if not vi["ok"] or not vi["w"]:
         friendly.unsupported_video(video, "ffprobe не нашёл в файле видеодорожку")
     total = vi["dur"]
-    if abs(vi["w"] / vi["h"] - 9 / 16) > 0.02:
-        friendly.die(f"Видео {vi['w']}x{vi['h']} — не вертикальное. Вставки рассчитаны на рилс 1080x1920.",
-                     "Сначала собери рилс: python montage.py ролик.mp4 --aspect 9:16 — и дай этот файл в --video.", 2)
+    global FRAME
+    FRAME = (vi["w"], vi["h"])
+    VW, VH = FRAME
+    KS = min(VW, VH) / 1080.0          # масштаб относительно кадра 1080 по короткой стороне
+    pip_y = round(PIP_Y * VH / 1920) if VW > VH else round(PIP_Y * KS)
+    pip_w_max, pip_h_max = PIP_W_MAX * KS, PIP_H_MAX * KS
+    if VW > VH:                        # горизонталь: мем сверху не должен доходить до субтитров внизу
+        pip_h_max = min(pip_h_max, 0.45 * VH)
+        pip_w_max = min(pip_w_max, 0.60 * VW)
+    corner_x, corner_y = CORNER_X * VW / 1080, CORNER_Y * VH / 1920
     notes: list[str] = []
-    if (vi["w"], vi["h"]) != (1080, 1920):
-        notes.append(f"Видео {vi['w']}x{vi['h']}, а inserts.py рассчитан на 1080x1920: положение вставок может не совпасть. Собери рилс через montage.py.")
     segs, flat = load_words(a.words)
     explicit = bool(a.memes)
     if a.memes:
@@ -456,12 +475,12 @@ def main():
             if not opts:
                 why_not.append(f"«{m['name']}» короче {MEME_MIN} с ({(m['dur'] or 0):.1f} с)")
                 continue
-            width = min(PIP_W_MAX, int(PIP_H_MAX * m["w"] / m["h"]) // 2 * 2)
-            if width < 280:
+            width = min(int(pip_w_max), int(pip_h_max * m["w"] / m["h"]) // 2 * 2)
+            if width < 280 * KS:
                 why_not.append(f"«{m['name']}» слишком узкий и высокий ({m['w']}x{m['h']})")
                 continue
             hpx = round(width * m["h"] / m["w"])
-            if (1080 - width) // 2 + width > CORNER_X and PIP_Y + hpx > CORNER_Y:
+            if (VW - width) // 2 + width > corner_x and pip_y + hpx > corner_y:
                 why_not.append(f"«{m['name']}» зашёл бы в правый нижний угол")
                 continue
             viable.append((x, opts, width))
@@ -480,7 +499,7 @@ def main():
                 continue
         used.add(m["name"])
         t["dur"], t["meme"], t["hits"], t["score"] = dur, m, hits, score
-        t["row"] = {"mode": "pip", "y": PIP_Y, "width": width}
+        t["row"] = {"mode": "pip", "y": pip_y, "width": width}
         chosen.append(t)
 
     chosen.sort(key=lambda t: t["start"])

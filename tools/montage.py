@@ -12,9 +12,10 @@ montage.py — личный ИИ-монтажёр из курса «ИИ-мон�
     python montage.py мой_ролик.mp4
     python montage.py мой_ролик.mp4 --model medium --zoom 0.1 -o готово.mp4
     python montage.py мой_ролик.mp4 --preset bold-yellow          # пресет меняет только оформление субтитров
-    python montage.py мой_ролик.mp4 --aspect auto                 # оставить формат исходника (например, горизонталь)
+    python montage.py мой_ролик.mp4 --aspect auto               # сохранить формат исходника (например, горизонталь)
 
-По умолчанию результат всегда вертикальный 9:16 (1080x1920). --aspect auto — явно, сохраняет формат исходника.
+По умолчанию вертикально 1080×1920, `--aspect auto` сохраняет формат исходника. --preset меняет только оформление
+субтитров, формат — никогда.
     python montage.py --help
 
 Если что-то пошло не так, скрипт пишет по-русски, что случилось и что делать. Подробности для поддержки: флаг --debug.
@@ -34,6 +35,15 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+# Консоль Windows по умолчанию не в UTF-8 (cp866/cp1252) — эмодзи и «❌» роняли скрипт с UnicodeEncodeError.
+import sys
+if sys.platform == "win32":
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 import friendly
 import subtitle_styles
@@ -125,9 +135,10 @@ def probe(path: Path) -> dict:
 
 
 def target_size(w: int, h: int, aspect: str = "auto") -> tuple[int, int]:
-    """Размер результата. auto = формат исходника: горизонтальное остаётся горизонтальным, вертикальное —
-    вертикальным, квадрат — квадратом. Длинная сторона не больше 1920 и не больше исходной (ничего не растягиваем).
-    '9:16' и '16:9' — только если пользователь так попросил."""
+    """Размер результата. auto (только если попросили --aspect auto) = формат исходника: горизонтальное остаётся горизонтальным и
+    приводится к высоте 1080 (16:9 -> 1920x1080, пропорции сохраняются; маленький исходник увеличивается),
+    вертикальное -> 1080x1920, квадрат -> 1080x1080.
+    '9:16' и '16:9' — принудительно, только если пользователь так попросил."""
     if aspect == "9:16":
         return 1080, 1920
     if aspect == "16:9":
@@ -136,14 +147,12 @@ def target_size(w: int, h: int, aspect: str = "auto") -> tuple[int, int]:
     def ev(x: float) -> int:
         return max(2, int(round(x / 2)) * 2)
 
-    long_side = min(1920, max(w, h))
     r = w / h
     if abs(r - 1) < 0.03:
-        s_ = ev(min(1080, long_side))
-        return s_, s_
+        return 1080, 1080
     if r > 1:
-        return ev(long_side), ev(long_side / r)
-    return ev(long_side * r), ev(long_side)
+        return ev(1080 * r), 1080
+    return 1080, 1920
 
 
 def load_config(path: Path | None) -> configparser.ConfigParser:
@@ -244,7 +253,7 @@ def keep_and_concat(src: Path, dst: Path, keep: list[tuple[float, float]]) -> tu
     script = dst.parent / (dst.stem + "_filter.txt")
     script.write_text(graph, encoding="utf-8")
     ff = find_tool("ffmpeg")
-    return run_capture([ff, "-hide_banner", "-v", "error", "-i", str(src), "-filter_complex_script", str(script),
+    return run_capture([ff, "-hide_banner", "-v", "error", "-i", str(src), "-filter_complex", graph,   # не -filter_complex_script: его убрали в ffmpeg 9
                         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-y", str(dst)])
 
@@ -370,6 +379,9 @@ def transcribe(media: Path, cfg: configparser.ConfigParser, model_name: str, lan
     prompt = cfg.get("whisper", "prompt", fallback="").strip() or None
     beam = cfg.getint("whisper", "beam_size", fallback=5)
     log(f"   модель «{model_name}» ({compute}); первый запуск скачает модель — это нормально")
+    _hint = friendly.apple_silicon_slow_hint(model_name)
+    if _hint:
+        log(_hint)
     try:
         model = WhisperModel(model_name, device=device, compute_type=compute)
         segments, info = model.transcribe(
@@ -569,7 +581,7 @@ def esc_filter_path(p: Path) -> str:
 
 
 def render(cut: Path, ass: Path | None, out: Path, info: dict, segs: list[dict], cfg: configparser.ConfigParser,
-           zoom: float, layout: str, fonts_dir: Path | None, aspect: str = "9:16") -> None:
+           zoom: float, layout: str, fonts_dir: Path | None, aspect: str = "auto") -> None:
     ff = find_tool("ffmpeg")
     OW, OH = target_size(info["w"], info["h"], aspect)
     crf = cfg.getint("render", "crf", fallback=20)
@@ -578,7 +590,7 @@ def render(cut: Path, ass: Path | None, out: Path, info: dict, segs: list[dict],
     lufs = cfg.get("render", "loudness", fallback="-14")
     abit = cfg.get("render", "audio_bitrate", fallback="192k")
     w, h = info["w"], info["h"]
-    landscape = w > h and OH > OW      # режем горизонтальное под вертикальное — только если так попросили (--aspect 9:16)
+    landscape = w > h and OH > OW      # горизонтальный исходник в вертикальном результате 9:16 (так по умолчанию)
 
     z = zoom_expr(segs, zoom) if zoom > 0 else "1"
     chain = []
@@ -636,17 +648,17 @@ def render(cut: Path, ass: Path | None, out: Path, info: dict, segs: list[dict],
 # ---------------------------------------------------------------- main
 def make_parser() -> argparse.ArgumentParser:
     ap = friendly.RuParser(prog="montage.py",
-                           description="ИИ-монтажёр: паузы -> дубли -> субтитры -> рендер (по умолчанию всегда вертикаль 9:16 1080x1920; --aspect auto сохраняет формат исходника)")
+                           description="ИИ-монтажёр: паузы -> дубли -> субтитры -> рендер. По умолчанию вертикально 1080×1920, --aspect auto сохраняет формат исходника")
     ap.add_argument("video", help="сырое видео (mp4/mov/mkv)")
     ap.add_argument("-o", "--output", help="куда сохранить (по умолчанию <имя>_reel.mp4 рядом с исходником)")
     ap.add_argument("-c", "--config", help="свой config.ini (по умолчанию tools/config.ini)")
     ap.add_argument("--model", help="модель whisper: tiny / base / small / medium / large-v3")
     ap.add_argument("--lang", help="язык речи: ru, en, ... или auto")
     ap.add_argument("--zoom", type=float, help="сила наезда, 0 = выкл, 0.08–0.12 = норм")
-    ap.add_argument("--layout", choices=["auto", "crop", "blur", "fit"], help="как вписать горизонтальное видео в 9:16 (только с --aspect 9:16)")
+    ap.add_argument("--layout", choices=["auto", "crop", "blur", "fit"], help="как вписать горизонтальное видео в вертикальный кадр 9:16 (по умолчанию; не влияет при --aspect auto)")
     ap.add_argument("--aspect", choices=["auto", "9:16", "16:9"],
-                    help="формат результата. По умолчанию всегда 9:16 (1080x1920), в том числе с --preset. "
-                         "auto = как у исходника (для тех, кто снимает горизонтально); 16:9 — принудительно горизонтально")
+                    help="формат результата: по умолчанию вертикально 1080×1920, --aspect auto сохраняет формат исходника "
+                         "(горизонтальное -> 1920x1080, вертикальное -> 1080x1920); 9:16 — вертикально; 16:9 — горизонтально. --preset формат не меняет")
     ap.add_argument("--preset", choices=list(subtitle_styles.PRESETS),
                     help="оформление субтитров (только шрифт, цвет, плашки; формат кадра не меняет): " + "; ".join(f"{k} — {v['about']}" for k, v in subtitle_styles.PRESETS.items()).replace("%", "%%"))
     ap.add_argument("--seed", type=int, help="вариации оформления для --preset: тот же seed = то же оформление, другой — другой акцент и ритм фраз")
@@ -688,7 +700,7 @@ def main() -> None:
     if not 0 <= zoom <= 0.5:
         friendly.die(f"Наезд --zoom {zoom} вне разумных пределов.", "Пиши от 0 (выключить) до 0.3. Обычно 0.08–0.12.", 2)
     layout = args.layout or cfg.get("render", "layout", fallback="auto")
-    aspect = args.aspect or "9:16"   # пресет меняет только оформление субтитров, формат — никогда
+    aspect = args.aspect or "9:16"   # по умолчанию вертикально 1080×1920; пресет меняет только оформление субтитров, формат — никогда
     if args.preset and args.no_subs:
         friendly.die("--preset задаёт оформление субтитров, а --no-subs их выключает.", "Оставь что-то одно: убери --no-subs или --preset.", 2)
     if args.preset and args.font:

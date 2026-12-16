@@ -8,6 +8,15 @@
 import sys
 from pathlib import Path
 
+# Консоль Windows по умолчанию не в UTF-8 (cp866/cp1252) — эмодзи и «❌» роняли скрипт с UnicodeEncodeError.
+import sys
+if sys.platform == "win32":
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 import friendly
 
 friendly.install_hook()       # понятные ошибки вместо traceback (подробности: --debug)
@@ -37,6 +46,9 @@ def srt_time(x):
 
 base = Path(a.media).expanduser().with_suffix("")
 srt, txt = [], []
+_hint = friendly.apple_silicon_slow_hint(a.model)
+if _hint:
+    print(_hint.strip(), file=sys.stderr)
 try:
     model = WhisperModel(a.model, device="auto", compute_type="int8")
     segments, info = model.transcribe(str(Path(a.media).expanduser()), language=None if a.lang == "auto" else a.lang,

@@ -25,6 +25,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Консоль Windows по умолчанию не в UTF-8 (cp866/cp1252) — эмодзи и «❌» роняли скрипт с UnicodeEncodeError.
+import sys
+if sys.platform == "win32":
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 import friendly
 
 friendly.install_hook()       # понятные ошибки вместо traceback (подробности: --debug)
@@ -78,6 +87,16 @@ if not plan:
 out = Path(a.output).resolve() if a.output else video.with_name(video.stem + "_ins.mp4")
 base_dir = Path(a.plan).resolve().parent
 
+# размер кадра берём из самого ролика: горизонтальный остаётся горизонтальным
+_pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                      "-of", "csv=p=0", str(video)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+try:
+    VW, VH = (int(x) for x in _pr.stdout.strip().split(",")[:2])
+except ValueError:
+    VW, VH = 1080, 1920
+KS = min(VW, VH) / 1080.0  # масштаб элементов относительно кадра 1080 по короткой стороне
+KH = VH / 1920.0
+
 cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video)]
 fc = []
 last = "[0:v]"
@@ -103,18 +122,29 @@ for i, it in enumerate(plan, 1):
     else:
         cmd += ["-t", f"{e - s:.3f}", "-i", str(f)]
     if mode == "full":
-        sc = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
+        sc = f"scale={VW}:{VH}:force_original_aspect_ratio=increase,crop={VW}:{VH}"
         pos = "0:0"
     elif mode == "corner":
-        sc = "scale=220:-2"
-        pos = "W-w-50:90"
+        sc = f"scale={max(2, int(round(220 * KS)) // 2 * 2)}:-2"
+        pos = f"W-w-{int(round(50 * KS))}:{int(round(90 * KH))}"
     else:
+        land = VW > VH
         try:
-            pw = max(100, min(1080, int(it.get('width', 900))))
+            pw = max(100, min(VW, int(it.get('width', round(900 * KS)))))
         except (TypeError, ValueError):
             pw = 900
+        if land and 'width' not in it:
+            # горизонталь: pip по умолчанию держим в верхней части, чтобы он не закрывал субтитры внизу
+            ip = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                                 "-of", "csv=p=0", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            try:
+                iw, ih = (int(x) for x in ip.stdout.strip().split(",")[:2])
+                pw = min(pw, int(0.60 * VW), int(0.50 * VH * iw / ih)) // 2 * 2
+            except ValueError:
+                pass
         sc = f"scale={pw}:-2"
-        pos = f"(W-w)/2:{int(it.get('y', 300))}"
+        y_def = round(0.06 * VH) if land else round(300 * KH)
+        pos = f"(W-w)/2:{int(it.get('y', y_def))}"
     fc.append(f"[{i}:v]{sc},format=yuva420p,setpts=PTS-STARTPTS+{s:.3f}/TB[i{i}]")
     fc.append(f"{last}[i{i}]overlay={pos}:enable='between(t,{s:.3f},{e:.3f})':eof_action=pass[v{i}]")
     last = f"[v{i}]"
