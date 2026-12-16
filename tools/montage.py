@@ -573,13 +573,6 @@ def zoom_expr(segs: list[dict], amount: float, max_n: int = 60) -> str:
     return f"(1+{amount}*gt({parts},0))"
 
 
-def esc_filter_path(p: Path) -> str:
-    """Путь внутри фильтра ffmpeg: слеши вперёд, двоеточие и скобки экранируем."""
-    s = str(p).replace("\\", "/")
-    s = s.replace(":", r"\:").replace("'", r"\'").replace("[", r"\[").replace("]", r"\]").replace(",", r"\,")
-    return s
-
-
 def render(cut: Path, ass: Path | None, out: Path, info: dict, segs: list[dict], cfg: configparser.ConfigParser,
            zoom: float, layout: str, fonts_dir: Path | None, aspect: str = "auto") -> None:
     ff = find_tool("ffmpeg")
@@ -620,9 +613,9 @@ def render(cut: Path, ass: Path | None, out: Path, info: dict, segs: list[dict],
 
     vf = chain[0] + f";{base}fps={fps},format=yuv420p"
     if ass is not None:
-        sub = f"subtitles='{esc_filter_path(ass)}'"
+        sub = f"subtitles=filename={friendly.esc_filter_path(ass)}"
         if fonts_dir:
-            sub += f":fontsdir='{esc_filter_path(fonts_dir)}'"
+            sub += f":fontsdir={friendly.esc_filter_path(fonts_dir)}"
         vf += "," + sub
     vf += "[vout]"
 
