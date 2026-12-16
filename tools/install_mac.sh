@@ -48,14 +48,24 @@ else
   HOMEBREW_NO_INSTALL_UPGRADE=1 brew install ffmpeg
 fi
 
-# Python 3.12: ставим только если его нет
-if [ -x "$(brew --prefix python@3.12 2>/dev/null)/bin/python3.12" ]; then
-  echo "Python 3.12 уже установлен — пропускаю."
+# Python 3.12: сначала ищем уже установленный (в PATH или через brew), ставим только если нет
+PY312="$(command -v python3.12 || true)"
+if [ -z "$PY312" ]; then
+  BREW_PY="$(brew --prefix python@3.12 2>/dev/null)/bin/python3.12"
+  if [ -x "$BREW_PY" ]; then
+    PY312="$BREW_PY"
+  fi
+fi
+if [ -n "$PY312" ] && [ -x "$PY312" ]; then
+  echo "Python 3.12 уже есть ($PY312) — пропускаю установку."
 else
   HOMEBREW_NO_INSTALL_UPGRADE=1 brew install python@3.12
+  PY312="$(brew --prefix python@3.12)/bin/python3.12"
 fi
 
-PY312="$(brew --prefix python@3.12)/bin/python3.12"
+if [ -z "$PY312" ] || [ ! -x "$PY312" ]; then
+  PY312="$(brew --prefix python@3.12 2>/dev/null)/bin/python3.12"
+fi
 if [ ! -x "$PY312" ]; then
   echo "❌ Python 3.12 не установился. Выполни: brew install python@3.12 — и запусти скрипт снова."
   exit 1
