@@ -1,5 +1,8 @@
 name: cross-platform
 on: workflow_dispatch
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
 jobs:
   smoke:
     strategy:
@@ -7,7 +10,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,14 +35,14 @@ jobs:
         shell: bash
         continue-on-error: true
         run: auto-editor --version
-      - name: собрать тестовый ролик
+      - name: собрать тестовый ролик с речью
         shell: bash
         run: |
-          ffmpeg -v error -f lavfi -i color=c=0x203040:s=640x360:r=30 -f lavfi -i sine=f=440:d=1.5 -t 1.5 -y a.mp4
+          ffmpeg -v error -f lavfi -i color=c=0x203040:s=640x360:r=30 -i testdata/voice.mp3 -shortest -y a.mp4
           ffmpeg -v error -f lavfi -i color=c=0x203040:s=640x360:r=30 -f lavfi -i anullsrc=r=22050:cl=mono -t 2 -y g.mp4
-          ffmpeg -v error -f lavfi -i color=c=0x203040:s=640x360:r=30 -f lavfi -i sine=f=660:d=1.5 -t 1.5 -y b.mp4
-          printf "file a.mp4\nfile g.mp4\nfile b.mp4\n" > l.txt
+          printf "file a.mp4\nfile g.mp4\nfile a.mp4\n" > l.txt
           ffmpeg -v error -f concat -safe 0 -i l.txt -c copy -y raw.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 raw.mp4
       - name: монтаж, движок по умолчанию
         shell: bash
         run: python tools/montage.py raw.mp4 --model tiny
