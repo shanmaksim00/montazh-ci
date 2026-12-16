@@ -1,0 +1,378 @@
+КОМАНДЫ.txt — все команды из гида одним файлом.
+Копируй блок целиком (от первой до последней строки блока) и вставляй в Терминал (Mac) или PowerShell/Командную строку (Windows).
+Команды для Mac/Linux и Windows в уроках отмечены в заголовках блоков. Если блок начинается с #, это комментарий, его можно не копировать.
+
+
+======================================================================
+Урок 1. Ставим монтажёра и снимаем нормальный исходник
+======================================================================
+
+brew --version
+
+----------------------------------------
+
+cd ~/Desktop/tools
+bash install_mac.sh
+# На Intel-маке brew собирает python@3.12 из исходников: 5–15 минут, это нормально, прерывать нельзя.
+
+----------------------------------------
+
+cd ~/montazhnik
+source .venv/bin/activate
+
+----------------------------------------
+
+brew install ffmpeg python@3.12
+mkdir -p ~/montazhnik && cd ~/montazhnik
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+----------------------------------------
+
+winget install -e --id Gyan.FFmpeg
+winget install -e --id Python.Python.3.12
+
+----------------------------------------
+
+cd $env:USERPROFILE
+mkdir montazhnik
+cd montazhnik
+# сюда скопируй содержимое папки tools из архива
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+----------------------------------------
+
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+----------------------------------------
+
+python check_setup.py
+
+----------------------------------------
+
+python montage.py мой_ролик.mp4
+
+----------------------------------------
+
+montazhnik/
+  montage.py, config.ini ...      (инструменты)
+  proekty/
+    01_pervyj-ролик/
+      raw.mp4                      (исходник)
+
+----------------------------------------
+
+======================================================================
+Урок 2. Режем паузы и дубли автоматически (auto-editor)
+======================================================================
+
+auto-editor raw.mp4 --preview
+
+----------------------------------------
+
+auto-editor raw.mp4 --edit audio:threshold=-30dB --margin 0.15s,0.2s --smooth 0.2s,0.1s -o raw_cut.mp4 --no-open
+# На Intel-маках ставится старая версия автоматики резки (auto-editor 29.3.1): склейки чуть грубее. Лечится увеличением margin в config.ini, блок [silence]: margin = 0.25s,0.3s вместо 0.15s,0.2s.
+
+----------------------------------------
+
+auto-editor raw.mp4 --edit audio:threshold=-30dB --when-silent speed:6 -o raw_fast.mp4 --no-open
+
+----------------------------------------
+
+auto-editor raw.mp4 --cut-out 12s,15.5s 40s,43s -o raw_manual.mp4 --no-open
+
+----------------------------------------
+
+python montage.py raw.mp4
+
+----------------------------------------
+
+[retakes]
+enabled = true
+similarity = 0.8     # меньше = ловит дубли, где слова немного отличаются
+min_words = 3        # короткие фразы не сравниваем
+
+----------------------------------------
+
+auto-editor raw.mp4 --edit audio:threshold=-30dB -ex premiere -o project
+
+----------------------------------------
+
+======================================================================
+Урок 3. Субтитры по словам: whisper + ffmpeg
+======================================================================
+
+python transcribe.py raw_cut.mp4 --model small
+
+----------------------------------------
+
+python montage.py raw.mp4
+
+----------------------------------------
+
+[whisper]
+prompt = CapCut, ElevenLabs, Instagram, Reels, ChatGPT, DeepSeek, Максим
+
+----------------------------------------
+
+python montage.py raw.mp4 --reuse
+
+----------------------------------------
+
+python montage.py raw.mp4 -c presets/neon.ini
+
+----------------------------------------
+
+ffmpeg -i video.mp4 -vf "subtitles=subs.srt:force_style='FontName=Arial,FontSize=18,Bold=1,Outline=2,Alignment=2,MarginV=40'" -c:a copy out.mp4
+
+----------------------------------------
+
+python montage.py raw.mp4 --no-subs
+
+----------------------------------------
+
+======================================================================
+Урок 4. ffmpeg: вертикальный кадр, зум, звук и сжатие
+======================================================================
+
+ffmpeg -i вход.mp4 -vf "фильтр видео" -af "фильтр звука" -c:a copy выход.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -vf "crop=ih*9/16:ih,scale=1080:1920" -c:a copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -filter_complex "[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:5[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2" -c:a copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -vf "crop=iw/1.15:ih/1.15,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920" -c:a copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -vf "scale=w='trunc(1080*(1+0.1*between(t,3,6))/2)*2':h='trunc(1920*(1+0.1*between(t,3,6))/2)*2':force_original_aspect_ratio=increase:eval=frame,crop=1080:1920" -c:a copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -af "highpass=f=80,afftdn=nf=-25,acompressor=threshold=-18dB:ratio=3" -c:v copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:v copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -i music.mp3 -filter_complex "[1:a]volume=0.12[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=0[a]" -map 0:v -map "[a]" -c:v copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -i music.mp3 -filter_complex "[1:a]volume=0.5[m];[m][0:a]sidechaincompress=threshold=0.03:ratio=10:attack=20:release=400[duck];[0:a][duck]amix=inputs=2:duration=first:dropout_transition=0[a]" -map 0:v -map "[a]" -c:v copy out.mp4
+
+----------------------------------------
+
+ffmpeg -i in.mp4 -c:v libx264 -preset slow -crf 23 -maxrate 8M -bufsize 16M -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart out.mp4
+
+----------------------------------------
+
+# ускорить на 10% (звук тоже)
+ffmpeg -i in.mp4 -filter_complex "[0:v]setpts=PTS/1.1[v];[0:a]atempo=1.1[a]" -map "[v]" -map "[a]" out.mp4
+
+# вырезать кусок с 2-й по 10-ю секунду
+ffmpeg -ss 2 -to 10 -i in.mp4 -c:v libx264 -c:a aac out.mp4
+
+# склеить два файла одинакового формата
+printf "file 'a.mp4'\nfile 'b.mp4'\n" > list.txt
+ffmpeg -f concat -safe 0 -i list.txt -c copy out.mp4
+
+# достать кадр для обложки (3-я секунда)
+ffmpeg -ss 3 -i in.mp4 -frames:v 1 cover.jpg
+
+# плавное появление и затухание
+ffmpeg -i in.mp4 -vf "fade=t=in:st=0:d=0.4,fade=t=out:st=23.5:d=0.6" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=23.5:d=0.6" out.mp4
+
+----------------------------------------
+
+======================================================================
+Урок 5. Доводим в CapCut или Instagram Edits
+======================================================================
+
+python montage.py raw.mp4 --no-subs -o raw_nosubs.mp4
+
+----------------------------------------
+
+======================================================================
+Урок 6. Акценты и вставки поверх речи
+======================================================================
+
+python make_inserts.py raw_work/words.json --video raw_reel.mp4
+
+----------------------------------------
+
+python inserts.py raw_reel.mp4 inserts.json -o raw_reel_ins.mp4
+
+----------------------------------------
+
+======================================================================
+Урок 7. Клонируем свой голос (ElevenLabs) и озвучиваем рилс
+======================================================================
+
+ffmpeg -i raw.mp4 -vn -ac 1 -ar 44100 golos.wav
+
+----------------------------------------
+
+ffmpeg -i golos.wav -af "highpass=f=80,afftdn=nf=-25" golos_clean.wav
+
+----------------------------------------
+
+bash stills_to_video.sh golos.mp3 fon.jpg golos_video.mp4
+
+----------------------------------------
+
+python montage.py golos_video.mp4
+
+----------------------------------------
+
+======================================================================
+Урок 8. Весь конвейер: из сырого видео в рилс за 15 минут
+======================================================================
+
+Сценарий (ChatGPT/DeepSeek, 3 мин)
+  ↓
+Съёмка (телефон, 5 мин)
+  ↓
+python montage.py raw.mp4           ← паузы + дубли + субтитры + 9:16 (1–3 мин, пока ты пьёшь чай)
+  ↓
+Вставки (ИИ-картинки, мемы, 3–5 мин)  ← inserts.py или CapCut
+  ↓
+Музыка, звуки, обложка (CapCut/Edits, 5 мин)
+  ↓
+Подпись + хэштеги (нейронка, 1 мин) → публикация
+
+----------------------------------------
+
+proekty/2026-12-20_cifry-v-reklame/
+  raw.mp4
+  script.txt
+  inserts/
+  inserts.json
+  (после прогона) raw_reel.mp4, raw_reel.srt, raw_work/
+
+----------------------------------------
+
+cd ~/montazhnik
+source .venv/bin/activate
+python montage.py proekty/2026-12-20_cifry-v-reklame/raw.mp4
+
+----------------------------------------
+
+for f in proekty/*/raw.mp4; do python montage.py "$f"; done
+
+----------------------------------------
+
+Get-ChildItem proekty -Recurse -Filter raw.mp4 | ForEach-Object { python montage.py $_.FullName }
+
+----------------------------------------
+
+======================================================================
+Шпаргалка по ffmpeg
+======================================================================
+
+# Центр кадра в вертикаль 9:16
+ffmpeg -i in.mp4 -vf "crop=ih*9/16:ih,scale=1080:1920" -c:a copy out.mp4
+
+# Сдвинуть окно кадра вправо на 200 px
+ffmpeg -i in.mp4 -vf "crop=ih*9/16:ih:200:0,scale=1080:1920" -c:a copy out.mp4
+
+# Вертикаль с размытым фоном
+ffmpeg -i in.mp4 -filter_complex "[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:5[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2" -c:a copy out.mp4
+
+# Статичный приближающий кадр на 15%
+ffmpeg -i in.mp4 -vf "crop=iw/1.15:ih/1.15,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920" -c:a copy out.mp4
+
+# Зум 10% на 3–6 секундах
+ffmpeg -i in.mp4 -vf "scale=w='trunc(1080*(1+0.1*between(t,3,6))/2)*2':h='trunc(1920*(1+0.1*between(t,3,6))/2)*2':force_original_aspect_ratio=increase:eval=frame,crop=1080:1920" -c:a copy out.mp4
+
+# Частота кадров 30
+ffmpeg -i in.mp4 -r 30 -c:a copy out.mp4
+
+----------------------------------------
+
+# Вырезать с 2-й по 10-ю секунду
+ffmpeg -ss 2 -to 10 -i in.mp4 -c:v libx264 -c:a aac out.mp4
+
+# Ускорить на 10%
+ffmpeg -i in.mp4 -filter_complex "[0:v]setpts=PTS/1.1[v];[0:a]atempo=1.1[a]" -map "[v]" -map "[a]" out.mp4
+
+# Склеить файлы (одинаковый формат); list.txt содержит строки: file 'a.mp4'
+ffmpeg -f concat -safe 0 -i list.txt -c copy out.mp4
+
+# Плавные вход и выход
+ffmpeg -i in.mp4 -vf "fade=t=in:st=0:d=0.4,fade=t=out:st=23.5:d=0.6" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=23.5:d=0.6" out.mp4
+
+----------------------------------------
+
+# Вжечь SRT (запускай из папки с файлами)
+ffmpeg -i in.mp4 -vf "subtitles=subs.srt:force_style='FontName=Arial,FontSize=18,Bold=1,Outline=2,Alignment=2,MarginV=40'" -c:a copy out.mp4
+
+# Вжечь ASS (стиль внутри файла)
+ffmpeg -i in.mp4 -vf "subtitles=subs.ass" -c:a copy out.mp4
+
+----------------------------------------
+
+# Выровнять громкость (~-14 LUFS)
+ffmpeg -i in.mp4 -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:v copy out.mp4
+
+# Убрать гул и шипение, чуть сжать динамику
+ffmpeg -i in.mp4 -af "highpass=f=80,afftdn=nf=-25,acompressor=threshold=-18dB:ratio=3" -c:v copy out.mp4
+
+# Музыка тихо под голосом
+ffmpeg -i in.mp4 -i music.mp3 -filter_complex "[1:a]volume=0.12[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=0[a]" -map 0:v -map "[a]" -c:v copy out.mp4
+
+# Музыка тише, когда говоришь (ducking)
+ffmpeg -i in.mp4 -i music.mp3 -filter_complex "[1:a]volume=0.5[m];[m][0:a]sidechaincompress=threshold=0.03:ratio=10:attack=20:release=400[duck];[0:a][duck]amix=inputs=2:duration=first:dropout_transition=0[a]" -map 0:v -map "[a]" -c:v copy out.mp4
+
+# Вытащить звук для whisper / клона голоса
+ffmpeg -i in.mp4 -vn -ac 1 -ar 16000 audio.wav
+
+# Заменить звук (озвучка из ElevenLabs)
+ffmpeg -i in.mp4 -i voice.wav -map 0:v -map 1:a -c:v copy -c:a aac -shortest out.mp4
+
+----------------------------------------
+
+# Логотип справа сверху
+ffmpeg -i in.mp4 -i logo.png -filter_complex "[1:v]scale=200:-1[l];[0:v][l]overlay=W-w-40:40" -c:a copy out.mp4
+
+# Вставка-видео с 4-й по 7-ю секунду
+ffmpeg -i in.mp4 -i insert.mp4 -filter_complex "[1:v]scale=1920:1080,setpts=PTS-STARTPTS+4/TB[i];[0:v][i]overlay=enable='between(t,4,7)':eof_action=pass[v]" -map "[v]" -map 0:a -c:a copy out.mp4
+
+----------------------------------------
+
+# Универсально для Instagram
+ffmpeg -i in.mp4 -c:v libx264 -preset slow -crf 23 -maxrate 8M -bufsize 16M -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart out.mp4
+
+# Меньше места (H.265, не везде открывается)
+ffmpeg -i in.mp4 -c:v libx265 -crf 26 -tag:v hvc1 -c:a aac out.mp4
+
+# Обложка из 3-й секунды
+ffmpeg -ss 3 -i in.mp4 -frames:v 1 cover.jpg
+
+# Короткая гифка
+ffmpeg -ss 1 -t 3 -i in.mp4 -vf "fps=12,scale=480:-1" out.gif
+
+----------------------------------------
+
+ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration -of default=nw=1 in.mp4
+
+----------------------------------------
+
+auto-editor in.mp4 --preview                                                   # посмотреть, что вырежет
+auto-editor in.mp4 --edit audio:threshold=-30dB --margin 0.15s,0.2s -o out.mp4 --no-open
+auto-editor in.mp4 --when-silent speed:6 -o out.mp4 --no-open                  # ускорить паузы
+auto-editor in.mp4 --cut-out 12s,15.5s -o out.mp4 --no-open                    # вырезать кусок
+auto-editor in.mp4 --edit audio:threshold=-30dB -ex premiere -o project        # проект для Premiere
+
+----------------------------------------

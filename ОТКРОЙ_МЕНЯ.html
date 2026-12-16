@@ -1,0 +1,49 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ИИ-монтаж рилсов — начни отсюда</title>
+<style>
+body{background:#0f1117;color:#e8e9f0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:24px;line-height:1.55}
+main{max-width:860px;margin:0 auto}
+h1{font-size:30px;margin:0 0 8px}
+h2{font-size:21px;margin:0 0 10px}
+a.course{display:inline-block;color:#fff;background:#ff4d8d;padding:14px 24px;border-radius:12px;text-decoration:none;font-size:18px;font-weight:700;min-height:44px;box-sizing:border-box}
+.grid{display:grid;gap:16px;margin-top:22px}
+@media(min-width:900px){.grid{grid-template-columns:1fr 1fr 1fr}}
+.card{background:#181b26;border:1px solid #2a2f40;border-radius:16px;padding:18px}
+ol{padding-left:20px;margin:8px 0}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px}
+pre{background:#0b0d13;border:1px solid #2a2f40;border-radius:10px;padding:10px;white-space:pre-wrap;word-break:break-word}
+.note{background:#2a2410;border:1px solid #6b5a1e;border-radius:12px;padding:12px 14px;margin-top:22px}
+.muted{color:#a9aec2}
+</style></head><body><main>
+<h1>ИИ-монтаж рилсов</h1>
+<p>Сначала открой курс, потом поставь монтажёр под свой компьютер — выбери свою ветку ниже.</p>
+<p><a class="course" href="course/index.html">Открыть курс «ИИ-монтаж рилсов»</a></p>
+
+<div class="grid">
+<section class="card">
+<h2>🪟 Windows 10/11</h2>
+<p><b>Что скачать:</b> ничего заранее. Нужен PowerShell (есть в Windows) и winget — он сам поставит ffmpeg и Python 3.12.</p>
+<p>Открой PowerShell в папке <code>tools</code> и выполни одну команду установки (перед ней, если Windows не даёт запускать скрипты):</p>
+<pre>Set-ExecutionPolicy -Scope Process Bypass
+.\install_windows.ps1</pre>
+<p class="muted">Установка идёт одним прогоном и в конце сама запускает проверку.</p>
+</section>
+
+<section class="card">
+<h2>🍏 Intel Mac</h2>
+<p><b>Что скачать:</b> Homebrew с сайта <a href="https://brew.sh" style="color:#9ecbff">brew.sh</a>, если его ещё нет. ffmpeg и Python 3.12 поставит установщик.</p>
+<p>Открой Терминал в папке <code>tools</code> и выполни одну команду установки:</p>
+<pre>bash install_mac.sh</pre>
+<p class="muted">На Intel brew собирает python@3.12 из исходников: 5–15 минут, не прерывай. Склейки пауз могут быть чуть грубее — лечится увеличением margin в config.ini.</p>
+</section>
+
+<section class="card">
+<h2>💻 Apple Silicon</h2>
+<p><b>Что скачать:</b> Homebrew с сайта <a href="https://brew.sh" style="color:#9ecbff">brew.sh</a>, если его ещё нет. ffmpeg и Python 3.12 поставит установщик.</p>
+<p>Открой Терминал в папке <code>tools</code> и выполни одну команду установки:</p>
+<pre>bash install_mac.sh</pre>
+<p class="muted">Mac на чипе M1/M2/M3/M4. Установщик сам увидит Apple Silicon.</p>
+</section>
+</div>
+
+<div class="note"><b>Если что-то красное — пришли скриншот, не выдумывай.</b> Жёлтый пункт про auto-editor — не ошибка: монтажёр будет резать паузы сам.</div>
+</main></body></html>

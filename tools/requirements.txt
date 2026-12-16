@@ -1,0 +1,12 @@
+# Нужен Python 3.12. На Python 3.15 faster-whisper не ставится: для него нет готовых колёс onnxruntime.
+# Окружение создавай через python@3.12 (install_mac.sh делает это сам).
+# Версии проверены вместе. Если ставишь «просто pip install faster-whisper» и получаешь ошибку
+# про metadata_errors — виноват слишком новый av. Эти строки это лечат.
+# auto-editor по платформам (матрица из спеки сборки):
+#   Windows 10/11 x64 и macOS Apple Silicon (arm64) — 31.12.0 (есть готовые колёса win_amd64 и arm64);
+#   macOS Intel (x86_64) — 29.3.1 (колёс под Intel нет, новее не ставится; флаг --smooth он не знает, montage.py это обходит).
+# Если auto-editor не поставился или падает — монтажёр режет паузы сам через ffmpeg.
+auto-editor==31.12.0; platform_machine == "arm64" or sys_platform == "win32"
+auto-editor==29.3.1; sys_platform == "darwin" and platform_machine == "x86_64"
+faster-whisper==1.2.1
+av>=14,<16
