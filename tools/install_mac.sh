@@ -33,12 +33,27 @@ fi
 echo "Homebrew: $(brew --prefix)"
 
 if [ "$ARCH" = "x86_64" ]; then
-  echo "Ставлю ffmpeg и Python 3.12. На Intel-маке brew собирает python@3.12 из исходников: это 5–15 минут, это нормально — не прерывай."
+  echo "Проверяю ffmpeg и Python 3.12. На Intel-маке brew собирает python@3.12 из исходников: это 5–15 минут, это нормально — не прерывай."
 else
-  echo "Ставлю ffmpeg и Python 3.12 (готовые пакеты, обычно пара минут)."
+  echo "Проверяю ffmpeg и Python 3.12 (готовые пакеты, обычно пара минут)."
 fi
-# не обновляем уже установленные пакеты до новых версий: brew install без этого апгрейдит ffmpeg и на Intel собирает его из исходников
-HOMEBREW_NO_INSTALL_UPGRADE=1 brew install ffmpeg python@3.12
+has_subtitles() { [ -x "$1" ] && "$1" -hide_banner -filters 2>/dev/null | grep -q " subtitles "; }
+
+# ffmpeg: если он уже есть и умеет субтитры — не ставим и не пересобираем
+FF_NOW="$(command -v ffmpeg || true)"
+if [ -n "$FF_NOW" ] && has_subtitles "$FF_NOW"; then
+  echo "ffmpeg уже есть и умеет вшивать субтитры — пропускаю установку."
+else
+  # не обновляем уже установленные пакеты до новых версий: brew install без этого апгрейдит ffmpeg и на Intel собирает его из исходников
+  HOMEBREW_NO_INSTALL_UPGRADE=1 brew install ffmpeg
+fi
+
+# Python 3.12: ставим только если его нет
+if [ -x "$(brew --prefix python@3.12 2>/dev/null)/bin/python3.12" ]; then
+  echo "Python 3.12 уже установлен — пропускаю."
+else
+  HOMEBREW_NO_INSTALL_UPGRADE=1 brew install python@3.12
+fi
 
 PY312="$(brew --prefix python@3.12)/bin/python3.12"
 if [ ! -x "$PY312" ]; then
