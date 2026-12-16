@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15]
+        os: [windows-latest, macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -44,6 +44,21 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r tools/requirements.txt
           python -c "import faster_whisper, av; print('deps ok')"
+      - name: штатный установщик (mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/fakehome"; mkdir -p "$HOME"
+          bash tools/install_mac.sh
+          ls "$HOME/montazhnik/.venv/bin/python"
+      - name: штатный установщик (win)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:USERPROFILE = "$env:RUNNER_TEMP\fakehome"
+          New-Item -ItemType Directory -Force -Path $env:USERPROFILE | Out-Null
+          Set-ExecutionPolicy -Scope Process Bypass
+          .\tools\install_windows.ps1
       - name: версия auto-editor
         shell: bash
         continue-on-error: true
