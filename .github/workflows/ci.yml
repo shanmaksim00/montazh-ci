@@ -28,6 +28,14 @@ jobs:
       - name: окружение
         shell: bash
         run: uname -a; python -VV
+      - name: есть ли libass в ffmpeg раннера
+        shell: bash
+        run: |
+          if ffmpeg -hide_banner -filters 2>/dev/null | grep -q subtitles; then
+            echo "EXTRA=" >> "$GITHUB_ENV"; echo "libass: есть"
+          else
+            echo "EXTRA=--no-subs" >> "$GITHUB_ENV"; echo "libass: нет, проверяем без субтитров"
+          fi
       - name: deps
         shell: bash
         run: |
@@ -48,7 +56,7 @@ jobs:
           ffprobe -v error -show_entries format=duration -of csv=p=0 raw.mp4
       - name: монтаж, движок по умолчанию
         shell: bash
-        run: python tools/montage.py raw.mp4 --model tiny
+        run: python tools/montage.py raw.mp4 --model tiny $EXTRA
       - name: проверить формат
         shell: bash
         run: |
@@ -60,10 +68,10 @@ jobs:
           PY
       - name: монтаж с пресетом
         shell: bash
-        run: python tools/montage.py raw.mp4 --model tiny --preset neon --reuse --clean
+        run: python tools/montage.py raw.mp4 --model tiny --preset neon --reuse --clean $EXTRA
       - name: монтаж через ffmpeg-резчик
         shell: bash
-        run: python tools/montage.py raw.mp4 --model tiny --cutter ffmpeg --clean
+        run: python tools/montage.py raw.mp4 --model tiny --cutter ffmpeg --clean $EXTRA
       - name: check_setup
         shell: bash
         continue-on-error: true
