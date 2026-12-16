@@ -68,7 +68,7 @@ jobs:
           PY
       - name: монтаж с пресетом
         shell: bash
-        run: python tools/montage.py raw.mp4 --model tiny --preset neon --reuse --clean $EXTRA
+        run: python tools/montage.py raw.mp4 --model tiny --preset neon --reuse --clean
       - name: монтаж через ffmpeg-резчик
         shell: bash
         run: python tools/montage.py raw.mp4 --model tiny --cutter ffmpeg --clean $EXTRA
