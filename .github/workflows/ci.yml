@@ -10,15 +10,17 @@ jobs:
       matrix:
         os: [macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: ffmpeg (mac arm)
+      - name: ffmpeg (mac arm, с libass)
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
-        run: brew install ffmpeg
+        run: |
+          brew tap homebrew-ffmpeg/ffmpeg
+          brew install homebrew-ffmpeg/ffmpeg/ffmpeg
       - name: ffmpeg (mac intel)
         if: runner.os == 'macOS' && runner.arch == 'X64'
         uses: FedericoCarboni/setup-ffmpeg@v3
